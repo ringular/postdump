@@ -1,0 +1,17 @@
+# AI coding agent working on this repo:
+
+- You are working on PostDump - an AI-powered social media creation tool
+- READ AGENTS.md first for full architecture and conventions
+- READ CONSTITUTION.md for project principles and tech decisions
+- TypeScript strict mode - no `any` types
+- Function components only (no React.FC)
+- Zustand for local state, React Query for server state
+- All API calls go through src/api/services/ - never fetch() in components
+- Prompts defined in config, never inline in components
+- Follow conventional commits: feat:, fix:, chore:, docs:, test:
+- Run tests before committing
+- Never commit .env files or secrets
+- Keep components small and focused
+- Use StyleSheet.create(), not inline styles
+- Error boundaries on every screen
+- When unsure, check existing patterns in codebase first

@@ -1,0 +1,154 @@
+// PostDump Prisma Schema — aligned with product spec v1.0
+// SQLite during development (flip to PostgreSQL in production via DATABASE_URL)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────── Models ───────────
+
+model User {
+  id                String          @id @default(uuid())
+  email             String?         @unique
+  timezone          String          @default("UTC")
+  frequencyCaps     String?         // JSON: { linkedin: 2, x: 3 }
+  isPaused          Boolean         @default(false)   // Kill switch for all automated posting
+  createdAt         DateTime        @default(now())
+  
+  // Relations
+  toneProfiles      ToneProfile[]
+  ideaCards         IdeaCard[]
+  draftCards        DraftCard[]
+  replyDrafts       ReplyDraft[]
+  scheduleSlots     ScheduleSlot[]
+  discoveredPosts   DiscoveredPost[]
+  
+  @@map("users")
+}
+
+model ToneProfile {
+  id                String          @id @default(uuid())
+  userId            String
+  platform          String          // 'linkedin' | 'x'
+  profileData       String          // JSONblob: style, nicheTags, forbiddenTopics, forbiddenWords, goldStandardPosts
+  lastUpdated       DateTime        @default(now()) @updatedAt
+  
+  // Relations
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, platform])
+  @@map("tone_profiles")
+}
+
+model IdeaCard {
+  id                String          @id @default(uuid())
+  userId            String
+  inputType         String          // 'voice' | 'text' | 'link' | 'photo'
+  rawContent        String
+  audioUrl          String?
+  linkMetadata   String?   // JSON blob for link scrapes ({ url, title, description, favicon })
+  imageUrl       String?   // Backend URL for uploaded photos
+  photoUrl          String?
+  status            String          @default("local") // 'local' | 'syncing' | 'synced' | 'failed'
+  createdAt         DateTime        @default(now())
+  
+  // Relations
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  draftCards        DraftCard[]
+  
+  @@map("idea_cards")
+}
+
+model DraftCard {
+  id                String          @id @default(uuid())
+  userId            String
+  ideaCardId        String
+  platform          String          // 'linkedin' | 'x'
+  content           String
+  media             String?         // JSON: { urls: string[], imagePrompts: string[] }
+  status            String          @default("draft") // 'draft' | 'approved' | 'rejected' | 'scheduled' | 'posted' | 'failed'
+  feedback          String?         // JSON: { reason, text }
+  riskScore         Int             @default(0)    // 0-100, low=0-30, medium=31-60, high=61-100
+  riskFlags         String?         // JSON array of flag strings: ["hate-speech","misinformation","spam",etc]
+  revisionCount     Int             @default(0)
+  threadCount       Int?
+  scheduledAt       DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  
+  // Relations
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ideaCard          IdeaCard        @relation(fields: [ideaCardId], references: [id], onDelete: Cascade)
+  scheduleSlots     ScheduleSlot[]
+  
+  @@map("draft_cards")
+}
+
+model ReplyDraft {
+  id                String          @id @default(uuid())
+  userId            String
+  sourcePostId      String
+  sourcePlatform    String          // 'linkedin' | 'x'
+  sourcePostContent String
+  sourcePostAuthor  String?         // JSON: { name, handle, avatarUrl }
+  replyContent      String
+  status            String          @default("draft") // 'draft' | 'approved' | 'rejected' | 'scheduled' | 'posted' | 'failed'
+  feedback          String?         // JSON: { reason, text }
+  createdAt         DateTime        @default(now())
+  
+  // Relations
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("reply_drafts")
+}
+
+model ScheduleSlot {
+  id                String          @id @default(uuid())
+  userId            String
+  platform          String          // 'linkedin' | 'x'
+  draftId           String
+  scheduledAt       DateTime
+  postedAt          DateTime?
+  status            String          @default("queued") // 'queued' | 'posted' | 'failed' | 'cancelled'
+  
+  // Relations
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  draft             DraftCard       @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  
+  @@map("schedule_slots")
+}
+
+model DiscoveredPost {
+  id                String          @id @default(uuid())
+  userId            String
+  platform          String          // 'linkedin' | 'x'
+  postData          String          // JSON: { author, content, engagement, url }
+  discoveredAt      DateTime        @default(now())
+  
+  // Relations
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("discovered_posts")
+}
+
+// Platform connection state — tokens encrypted at rest
+model PlatformAccount {
+  id                String          @id @default(uuid())
+  userId            String
+  provider          String          // 'linkedin' | 'x'
+  isConnected       Boolean         @default(false)
+  accessToken       String?         // Encrypted
+  refreshToken      String?         // Encrypted
+  tokenExpiresAt    DateTime?
+  lastSyncedAt      DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  
+  @@unique([userId, provider])
+  @@map("platform_accounts")
+}
